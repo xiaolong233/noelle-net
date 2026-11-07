@@ -55,15 +55,15 @@ public class NoelleAuditInterceptor : SaveChangesInterceptor
         {
             if (entry.State == EntityState.Added)
             {
-                if (entry.Entity is IHasCreatedAt hasCreatedAt)
-                    NoelleObjectHelper.TrySetProperty(hasCreatedAt, s => s.CreatedAt, _ => now);
-                if (entry.Entity is IMayHaveCreator mayHaveCreator)
-                    NoelleObjectHelper.TrySetProperty(mayHaveCreator, s => s.CreatedBy, _ => userId);
+                if (entry.Entity is IHasCreatedAt)
+                    entry.Property(nameof(IHasCreatedAt.CreatedAt)).CurrentValue = now;
+                if (entry.Entity is IMayHaveCreator)
+                    entry.Property(nameof(IMayHaveCreator.CreatedBy)).CurrentValue = userId;
             }
-            else if (entry.State == EntityState.Modified && entry.Entity is IModificationAudited modificationAuditable)
+            else if (entry.State == EntityState.Modified && entry.Entity is IModificationAudited)
             {
-                NoelleObjectHelper.TrySetProperty(modificationAuditable, s => s.LastModifiedAt, _ => now);
-                NoelleObjectHelper.TrySetProperty(modificationAuditable, s => s.LastModifiedBy, _ => userId);
+                entry.Property(nameof(IModificationAudited.LastModifiedAt)).CurrentValue = now;
+                entry.Property(nameof(IModificationAudited.LastModifiedBy)).CurrentValue = userId;
             }
         }
     }
