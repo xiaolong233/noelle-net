@@ -1,10 +1,11 @@
-﻿using MediatR;
+using MediatR;
 using Microsoft.Extensions.Logging;
+using System.Diagnostics;
 
 namespace NoelleNet.Extensions.MediatR;
 
 /// <summary>
-/// MediatR行为管道的日志记录器
+/// MediatR 行为管道的日志记录器
 /// </summary>
 /// <typeparam name="TRequest">请求类型</typeparam>
 /// <typeparam name="TResponse">响应类型</typeparam>
@@ -21,18 +22,17 @@ public class NoelleLoggingBehavior<TRequest, TResponse> : IPipelineBehavior<TReq
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
 
-    /// <summary>
-    /// 管道行为处理
-    /// </summary>
-    /// <param name="request">请求对象</param>
-    /// <param name="next">请求处理委托</param>
-    /// <param name="cancellationToken">传播取消操作的通知</param>
-    /// <returns></returns>
+    /// <inheritdoc/>
     public async Task<TResponse> Handle(TRequest request, RequestHandlerDelegate<TResponse> next, CancellationToken cancellationToken)
     {
-        _logger.LogInformation("命令开始 {CommandName} ({@Command})", request.GetGenericTypeName(), request);
+        var cmdName = request.GetGenericTypeName();
+        var timestamp = Stopwatch.GetTimestamp();
+
+        _logger.LogInformation("命令开始 {CommandName}", cmdName);
+
         var response = await next(cancellationToken);
-        _logger.LogInformation("命令完成 {CommandName} ({@Response})", request.GetGenericTypeName(), response);
+
+        _logger.LogInformation("命令处理完成 {CommandName} 耗时 {ElapsedMs} ms", cmdName, (long)Math.Round(Stopwatch.GetElapsedTime(timestamp).TotalMilliseconds));
 
         return response;
     }

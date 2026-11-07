@@ -1,18 +1,16 @@
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using NoelleNet.Logging;
 using NoelleNet.Uow;
+using NoelleNet.Validation;
+using System.Data;
 
 namespace NoelleNet.Extensions.MediatR;
 
 /// <summary>
 /// 事务处理管道
 /// </summary>
-/// <remarks>
-/// 实现非可空的 <see cref="IPipelineBehavior{TRequest, TResponse}"/>，与 MediatR 官方约定保持一致：
-/// MediatR 按请求的实际响应类型精确闭合泛型，若此处声明为 <c>TResponse?</c>，
-/// 值类型响应（如 <c>int</c>）将解析不到本行为，导致事务被静默跳过。
-/// </remarks>
 /// <typeparam name="TRequest">请求类型</typeparam>
 /// <typeparam name="TResponse">响应类型</typeparam>
 public class NoelleTransactionBehavior<TRequest, TResponse> : IPipelineBehavior<TRequest, TResponse> where TRequest : notnull
@@ -30,7 +28,11 @@ public class NoelleTransactionBehavior<TRequest, TResponse> : IPipelineBehavior<
     /// <param name="unitOfWork">工作单元</param>
     /// <param name="transactionManager">事务管理器</param>
     /// <exception cref="ArgumentNullException"></exception>
-    public NoelleTransactionBehavior(ILogger<NoelleTransactionBehavior<TRequest, TResponse>> logger, DbContext dbContext, IUnitOfWork unitOfWork, ITransactionManager transactionManager)
+    public NoelleTransactionBehavior(
+        ILogger<NoelleTransactionBehavior<TRequest, TResponse>> logger,
+        DbContext dbContext,
+        IUnitOfWork unitOfWork,
+        ITransactionManager transactionManager)
     {
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _dbContext = dbContext ?? throw new ArgumentNullException(nameof(dbContext));
@@ -45,6 +47,8 @@ public class NoelleTransactionBehavior<TRequest, TResponse> : IPipelineBehavior<
 
         if (_transactionManager.HasActiveTransaction)
         {
+            _logger.LogInformation("命令 {CommandName} 复用外层事务 {TransactionId}", cmdName, _transactionManager.TransactionId);
+
             return await next(cancellationToken);
         }
 
@@ -52,31 +56,62 @@ public class NoelleTransactionBehavior<TRequest, TResponse> : IPipelineBehavior<
         var strategy = _dbContext.Database.CreateExecutionStrategy();
         await strategy.ExecuteAsync(async () =>
         {
+            Guid? transactionId = null;
+
             try
             {
                 await _transactionManager.BeginAsync(cancellationToken);
-                var transactionId = _transactionManager.TransactionId;
-                _logger.LogInformation("开始事务 {TransactionId} - 命令: {CommandName} ({@Command})", transactionId, cmdName, request);
+                transactionId = _transactionManager.TransactionId;
+                _logger.LogInformation("事务已开始 {TransactionId} 命令 {CommandName}", transactionId, cmdName);
 
                 response = await next(cancellationToken);
 
                 await _unitOfWork.SaveChangesAsync(cancellationToken);
                 await _transactionManager.CommitAsync(cancellationToken);
 
-                _logger.LogInformation("事务完成 {TransactionId} - 命令: {CommandName} ({@Response})", transactionId, cmdName, response);
+                _logger.LogInformation("事务已提交 {TransactionId} 命令 {CommandName}", transactionId, cmdName);
             }
             catch (Exception e)
             {
-                if (_transactionManager.HasActiveTransaction)
-                {
-                    await _transactionManager.RollbackAsync(cancellationToken);
-                }
+                _logger.Log(GetLogLevel(e), e, "事务失败 {TransactionId} 命令 {CommandName}", transactionId, cmdName);
 
-                _logger.LogError(e, "事务处理错误 - 命令: {CommandName} ({@Command})", cmdName, request);
+                await TryRollbackAsync(cmdName);
+
                 throw;
             }
         });
 
         return response;
     }
+
+    private async Task TryRollbackAsync(string cmdName)
+    {
+        if (!_transactionManager.HasActiveTransaction)
+            return;
+
+        var transactionId = _transactionManager.TransactionId;
+        try
+        {
+            await _transactionManager.RollbackAsync(CancellationToken.None);
+
+            _logger.LogInformation("事务已回滚 {TransactionId} 命令 {CommandName}", transactionId, cmdName);
+        }
+        catch (Exception e)
+        {
+            _logger.LogError(e, "事务回滚失败 {TransactionId} 命令 {CommandName}", transactionId, cmdName);
+        }
+    }
+
+    private static LogLevel GetLogLevel(Exception e) => e switch
+    {
+        IHasLogLevel hasLogLevel => hasLogLevel.LogLevel,
+        IHasValidationResults => LogLevel.Information,
+        System.ComponentModel.DataAnnotations.ValidationException => LogLevel.Information,
+        IBusinessException => LogLevel.Information,
+        IConcurrencyException => LogLevel.Warning,
+        DBConcurrencyException => LogLevel.Warning,
+        OperationCanceledException { InnerException: TimeoutException } => LogLevel.Warning,
+        OperationCanceledException => LogLevel.Debug,
+        _ => LogLevel.Error
+    };
 }

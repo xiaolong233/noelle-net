@@ -301,7 +301,7 @@ public class NoelleTransactionBehaviorTests
             x => x.Log(
                 LogLevel.Information,
                 It.IsAny<EventId>(),
-                It.Is<It.IsAnyType>((state, t) => state.ToString()!.Contains("开始事务")),
+                It.Is<It.IsAnyType>((state, t) => state.ToString()!.Contains("事务已开始")),
                 It.IsAny<Exception>(),
                 It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
             Times.AtLeastOnce);
@@ -310,10 +310,55 @@ public class NoelleTransactionBehaviorTests
             x => x.Log(
                 LogLevel.Information,
                 It.IsAny<EventId>(),
-                It.Is<It.IsAnyType>((state, t) => state.ToString()!.Contains("事务完成")),
+                It.Is<It.IsAnyType>((state, t) => state.ToString()!.Contains("事务已提交")),
                 It.IsAny<Exception>(),
                 It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
             Times.AtLeastOnce);
+    }
+
+    /// <summary>
+    /// 事务已提交日志应带出开始事务时捕获的事务标识：
+    /// 提交后 ITransactionManager.TransactionId 会被置空，不能在提交之后再读取
+    /// </summary>
+    [Fact]
+    public async Task Handle_ShouldLogTransactionIdOnCompleted()
+    {
+        // Arrange
+        var mockLogger = new Mock<ILogger<NoelleTransactionBehavior<TestTransactionRequest, TestTransactionResponse>>>();
+        using var dbContext = CreateDbContext();
+        var mockUow = new Mock<IUnitOfWork>();
+        var mockTm = new Mock<ITransactionManager>();
+
+        var transactionId = Guid.NewGuid();
+        var hasActiveTransaction = false;
+        mockTm.Setup(tm => tm.HasActiveTransaction).Returns(() => hasActiveTransaction);
+        mockTm.Setup(tm => tm.TransactionId).Returns(() => hasActiveTransaction ? transactionId : (Guid?)null);
+        mockTm.Setup(tm => tm.BeginAsync(It.IsAny<CancellationToken>()))
+            .Callback(() => hasActiveTransaction = true)
+            .Returns(Task.CompletedTask);
+        mockTm.Setup(tm => tm.CommitAsync(It.IsAny<CancellationToken>()))
+            .Callback(() => hasActiveTransaction = false)
+            .Returns(Task.CompletedTask);
+        mockUow.Setup(uow => uow.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+
+        var behavior = new NoelleTransactionBehavior<TestTransactionRequest, TestTransactionResponse>(
+            mockLogger.Object, dbContext, mockUow.Object, mockTm.Object);
+
+        // Act
+        await behavior.Handle(
+            new TestTransactionRequest { Id = 12 },
+            _ => Task.FromResult(new TestTransactionResponse { Success = true }),
+            CancellationToken.None);
+
+        // Assert — 完成日志必须包含真实事务号
+        mockLogger.Verify(
+            x => x.Log(
+                LogLevel.Information,
+                It.IsAny<EventId>(),
+                It.Is<It.IsAnyType>((state, t) => state.ToString()!.Contains("事务已提交") && state.ToString()!.Contains(transactionId.ToString())),
+                It.IsAny<Exception>(),
+                It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
+            Times.Once);
     }
 
     #endregion
@@ -362,7 +407,7 @@ public class NoelleTransactionBehaviorTests
     }
 
     /// <summary>
-    /// 当发生异常时，应记录错误日志
+    /// 当抛出普通异常时，应按 Error 级别记录失败日志
     /// </summary>
     [Fact]
     public async Task Handle_WhenExceptionOccurs_ShouldLogError()
@@ -391,7 +436,7 @@ public class NoelleTransactionBehaviorTests
             x => x.Log(
                 LogLevel.Error,
                 It.IsAny<EventId>(),
-                It.Is<It.IsAnyType>((state, t) => state.ToString()!.Contains("事务处理错误")),
+                It.Is<It.IsAnyType>((state, t) => state.ToString()!.Contains("事务失败")),
                 It.IsAny<Exception>(),
                 It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
             Times.AtLeastOnce);
@@ -425,6 +470,141 @@ public class NoelleTransactionBehaviorTests
         // Assert
         Assert.Null(response);
         mockTm.Verify(tm => tm.CommitAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    #endregion
+
+    #region Handle - 失败日志级别
+
+    /// <summary>
+    /// 业务异常实现了 IHasLogLevel（默认 Warning），应按其声明的级别记录，而不是 Error
+    /// </summary>
+    [Fact]
+    public async Task Handle_WhenBusinessExceptionThrows_ShouldLogWarning()
+    {
+        // Arrange
+        var mockLogger = new Mock<ILogger<NoelleTransactionBehavior<TestTransactionRequest, TestTransactionResponse>>>();
+        using var dbContext = CreateDbContext();
+        var mockUow = new Mock<IUnitOfWork>();
+        var mockTm = new Mock<ITransactionManager>();
+
+        mockTm.Setup(tm => tm.HasActiveTransaction).Returns(false);
+        mockTm.Setup(tm => tm.BeginAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        mockTm.Setup(tm => tm.RollbackAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+
+        var behavior = new NoelleTransactionBehavior<TestTransactionRequest, TestTransactionResponse>(
+            mockLogger.Object, dbContext, mockUow.Object, mockTm.Object);
+
+        // Act
+        await Assert.ThrowsAsync<BusinessException>(
+            () => behavior.Handle(new TestTransactionRequest(), _ => throw new BusinessException("E1", "业务失败"), CancellationToken.None));
+
+        // Assert
+        VerifyFailureLog(mockLogger, LogLevel.Warning);
+    }
+
+    /// <summary>
+    /// 异常自带的 LogLevel 应优先于接口约定
+    /// </summary>
+    [Fact]
+    public async Task Handle_WhenExceptionHasLogLevel_ShouldUseItsOwnLevel()
+    {
+        // Arrange
+        var mockLogger = new Mock<ILogger<NoelleTransactionBehavior<TestTransactionRequest, TestTransactionResponse>>>();
+        using var dbContext = CreateDbContext();
+        var mockUow = new Mock<IUnitOfWork>();
+        var mockTm = new Mock<ITransactionManager>();
+
+        mockTm.Setup(tm => tm.HasActiveTransaction).Returns(false);
+        mockTm.Setup(tm => tm.BeginAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        mockTm.Setup(tm => tm.RollbackAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+
+        var behavior = new NoelleTransactionBehavior<TestTransactionRequest, TestTransactionResponse>(
+            mockLogger.Object, dbContext, mockUow.Object, mockTm.Object);
+
+        // Act
+        await Assert.ThrowsAsync<BusinessException>(
+            () => behavior.Handle(new TestTransactionRequest(), _ => throw new BusinessException("E2", "业务失败", logLevel: LogLevel.Critical), CancellationToken.None));
+
+        // Assert
+        VerifyFailureLog(mockLogger, LogLevel.Critical);
+    }
+
+    /// <summary>
+    /// 客户端取消属于可预期情况，应记录 Debug 而不是 Error
+    /// </summary>
+    [Fact]
+    public async Task Handle_WhenOperationCanceled_ShouldLogDebug()
+    {
+        // Arrange
+        var mockLogger = new Mock<ILogger<NoelleTransactionBehavior<TestTransactionRequest, TestTransactionResponse>>>();
+        using var dbContext = CreateDbContext();
+        var mockUow = new Mock<IUnitOfWork>();
+        var mockTm = new Mock<ITransactionManager>();
+
+        mockTm.Setup(tm => tm.HasActiveTransaction).Returns(false);
+        mockTm.Setup(tm => tm.BeginAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        mockTm.Setup(tm => tm.RollbackAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+
+        var behavior = new NoelleTransactionBehavior<TestTransactionRequest, TestTransactionResponse>(
+            mockLogger.Object, dbContext, mockUow.Object, mockTm.Object);
+
+        // Act
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => behavior.Handle(new TestTransactionRequest(), _ => throw new OperationCanceledException(), CancellationToken.None));
+
+        // Assert
+        VerifyFailureLog(mockLogger, LogLevel.Debug);
+    }
+
+    /// <summary>
+    /// 并发冲突应记录 Warning
+    /// </summary>
+    [Fact]
+    public async Task Handle_WhenConcurrencyExceptionThrows_ShouldLogWarning()
+    {
+        // Arrange
+        var mockLogger = new Mock<ILogger<NoelleTransactionBehavior<TestTransactionRequest, TestTransactionResponse>>>();
+        using var dbContext = CreateDbContext();
+        var mockUow = new Mock<IUnitOfWork>();
+        var mockTm = new Mock<ITransactionManager>();
+
+        mockTm.Setup(tm => tm.HasActiveTransaction).Returns(false);
+        mockTm.Setup(tm => tm.BeginAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        mockTm.Setup(tm => tm.RollbackAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+
+        var behavior = new NoelleTransactionBehavior<TestTransactionRequest, TestTransactionResponse>(
+            mockLogger.Object, dbContext, mockUow.Object, mockTm.Object);
+
+        // Act
+        await Assert.ThrowsAsync<TestConcurrencyException>(
+            () => behavior.Handle(new TestTransactionRequest(), _ => throw new TestConcurrencyException("并发冲突"), CancellationToken.None));
+
+        // Assert
+        VerifyFailureLog(mockLogger, LogLevel.Warning);
+    }
+
+    /// <summary>
+    /// 验证失败日志按预期级别记录
+    /// </summary>
+    private static void VerifyFailureLog(Mock<ILogger<NoelleTransactionBehavior<TestTransactionRequest, TestTransactionResponse>>> mockLogger, LogLevel expectedLevel)
+        => mockLogger.Verify(
+            x => x.Log(
+                expectedLevel,
+                It.IsAny<EventId>(),
+                It.Is<It.IsAnyType>((state, t) => state.ToString()!.Contains("事务失败")),
+                It.IsAny<Exception>(),
+                It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
+            Times.Once);
+
+    /// <summary>
+    /// 测试用并发冲突异常
+    /// </summary>
+    private sealed class TestConcurrencyException : Exception, IConcurrencyException
+    {
+        public TestConcurrencyException(string message) : base(message)
+        {
+        }
     }
 
     #endregion
