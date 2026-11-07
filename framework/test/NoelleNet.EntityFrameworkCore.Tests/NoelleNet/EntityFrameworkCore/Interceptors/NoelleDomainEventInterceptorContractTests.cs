@@ -97,12 +97,23 @@ public class NoelleDomainEventInterceptorContractTests
     /// <summary>
     /// 测试用本地事件总线：把事件转发给指定的处理器
     /// </summary>
-    private sealed class TestLocalEventBus(Func<object, CancellationToken, Task>? handler = null) : ILocalEventBus
+    private sealed class TestLocalEventBus : ILocalEventBus
     {
+        private readonly Func<object, CancellationToken, Task>? _handler;
+
+        /// <summary>
+        /// 创建一个新的 <see cref="TestLocalEventBus"/> 实例
+        /// </summary>
+        /// <param name="handler">收到事件时执行的处理器；为 null 时不做任何处理</param>
+        public TestLocalEventBus(Func<object, CancellationToken, Task>? handler = null)
+        {
+            _handler = handler;
+        }
+
         public Task PublishAsync<TEvent>(TEvent eventData, CancellationToken cancellationToken = default)
         {
-            if (handler != null && eventData != null)
-                return handler(eventData, cancellationToken);
+            if (_handler != null && eventData != null)
+                return _handler(eventData, cancellationToken);
 
             return Task.CompletedTask;
         }
@@ -128,18 +139,47 @@ public class NoelleDomainEventInterceptorContractTests
     /// <summary>
     /// 契约测试用领域事件
     /// </summary>
-    public record TitleChangedContractEvent(ContractEntity Entity, string NewTitle) : IDomainEvent;
+    public record TitleChangedContractEvent : IDomainEvent
+    {
+        /// <summary>
+        /// 创建一个新的 <see cref="TitleChangedContractEvent"/> 实例
+        /// </summary>
+        /// <param name="entity">修改的实体</param>
+        /// <param name="newTitle">标题的新值</param>
+        public TitleChangedContractEvent(ContractEntity entity, string newTitle)
+        {
+            Entity = entity;
+            NewTitle = newTitle;
+        }
+
+        /// <summary>
+        /// 修改的实体
+        /// </summary>
+        public ContractEntity Entity { get; init; }
+
+        /// <summary>
+        /// 标题的新值
+        /// </summary>
+        public string NewTitle { get; init; }
+    }
 
     /// <summary>
     /// 契约测试用 DbContext
     /// </summary>
-    public class ContractDbContext(DbContextOptions<ContractDbContext> options, NoelleDomainEventInterceptor interceptor) : DbContext(options)
+    public class ContractDbContext : DbContext
     {
+        private readonly NoelleDomainEventInterceptor _interceptor;
+
+        public ContractDbContext(DbContextOptions<ContractDbContext> options, NoelleDomainEventInterceptor interceptor) : base(options)
+        {
+            _interceptor = interceptor;
+        }
+
         public DbSet<ContractEntity> ContractEntities => Set<ContractEntity>();
 
         protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
         {
-            optionsBuilder.AddInterceptors(interceptor);
+            optionsBuilder.AddInterceptors(_interceptor);
         }
     }
 }

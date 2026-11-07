@@ -9,10 +9,18 @@ namespace NoelleNet.EntityFrameworkCore.Interceptors;
 /// 适用场景：键关闭了 EF 值生成（ValueGeneratedNever）的实体，期望由 <see cref="IGuidGenerator"/> 生成有序 GUID；
 /// 默认配置下 EF 自带键生成会在 DetectChanges 阶段为 Guid 键赋值，拦截器不会触发（也不会覆盖已有值）。
 /// </summary>
-/// <param name="guidGenerator"><see cref="Guid"/> 的生成器</param>
-public class NoelleAutoSetGuidKeyInterceptor(IGuidGenerator guidGenerator) : SaveChangesInterceptor
+public class NoelleAutoSetGuidKeyInterceptor : SaveChangesInterceptor
 {
-    private readonly IGuidGenerator _guidGenerator = guidGenerator ?? throw new ArgumentNullException(nameof(guidGenerator));
+    private readonly IGuidGenerator _guidGenerator;
+
+    /// <summary>
+    /// 创建一个新的 <see cref="NoelleAutoSetGuidKeyInterceptor"/> 实例
+    /// </summary>
+    /// <param name="guidGenerator"><see cref="Guid"/> 的生成器</param>
+    public NoelleAutoSetGuidKeyInterceptor(IGuidGenerator guidGenerator)
+    {
+        _guidGenerator = guidGenerator ?? throw new ArgumentNullException(nameof(guidGenerator));
+    }
 
     /// <inheritdoc/>
     public override InterceptionResult<int> SavingChanges(DbContextEventData eventData, InterceptionResult<int> result)

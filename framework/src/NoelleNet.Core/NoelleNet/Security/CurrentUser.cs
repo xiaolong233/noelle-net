@@ -8,10 +8,18 @@ namespace NoelleNet.Security;
 /// 声明解析遵循"OpenID Connect 短名优先、<see cref="ClaimTypes"/> URI 类型回退"的策略，
 /// 以兼容 Cookie 认证、JWT 承载认证及 OpenIddict 等不同认证方案产生的声明主体
 /// </summary>
-/// <param name="principalProvider"></param>
-public class CurrentUser(ICurrentPrincipalProvider principalProvider) : ICurrentUser
+public class CurrentUser : ICurrentUser
 {
-    private readonly ICurrentPrincipalProvider _principalProvider = principalProvider ?? throw new ArgumentNullException(nameof(principalProvider));
+    private readonly ICurrentPrincipalProvider _principalProvider;
+
+    /// <summary>
+    /// 创建一个新的 <see cref="CurrentUser"/> 实例
+    /// </summary>
+    /// <param name="principalProvider">当前用户声明主体提供程序</param>
+    public CurrentUser(ICurrentPrincipalProvider principalProvider)
+    {
+        _principalProvider = principalProvider ?? throw new ArgumentNullException(nameof(principalProvider));
+    }
 
     /// <inheritdoc/>
     public string? ClientId => FindClaimValue(NoelleClaimTypes.ClientId);

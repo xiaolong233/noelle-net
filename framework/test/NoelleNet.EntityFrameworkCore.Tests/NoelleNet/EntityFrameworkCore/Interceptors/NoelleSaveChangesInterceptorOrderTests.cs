@@ -90,11 +90,22 @@ public class NoelleSaveChangesInterceptorOrderTests
 /// <summary>
 /// 顺序测试用本地事件总线：把事件转发给指定回调
 /// </summary>
-internal sealed class TestLocalEventBus(Action<object> onPublish) : ILocalEventBus
+internal sealed class TestLocalEventBus : ILocalEventBus
 {
+    private readonly Action<object> _onPublish;
+
+    /// <summary>
+    /// 创建一个新的 <see cref="TestLocalEventBus"/> 实例
+    /// </summary>
+    /// <param name="onPublish">收到事件时执行的回调</param>
+    public TestLocalEventBus(Action<object> onPublish)
+    {
+        _onPublish = onPublish;
+    }
+
     public Task PublishAsync<TEvent>(TEvent eventData, CancellationToken cancellationToken = default)
     {
-        onPublish(eventData!);
+        _onPublish(eventData!);
         return Task.CompletedTask;
     }
 }
@@ -133,12 +144,49 @@ public class OrderTestEntity : Entity<Guid>, IHasDomainEvents, IAudited, IConcur
 /// <summary>
 /// 顺序测试用新增事件
 /// </summary>
-public record OrderCreatedTestEvent(OrderTestEntity Entity) : IDomainEvent;
+public record OrderCreatedTestEvent : IDomainEvent
+{
+    /// <summary>
+    /// 创建一个新的 <see cref="OrderCreatedTestEvent"/> 实例
+    /// </summary>
+    /// <param name="entity">创建事件的实体</param>
+    public OrderCreatedTestEvent(OrderTestEntity entity)
+    {
+        Entity = entity;
+    }
+
+    /// <summary>
+    /// 创建事件的实体
+    /// </summary>
+    public OrderTestEntity Entity { get; init; }
+}
 
 /// <summary>
 /// 顺序测试用修改事件
 /// </summary>
-public record OrderUpdatedTestEvent(OrderTestEntity Entity, string NewTitle) : IDomainEvent;
+public record OrderUpdatedTestEvent : IDomainEvent
+{
+    /// <summary>
+    /// 创建一个新的 <see cref="OrderUpdatedTestEvent"/> 实例
+    /// </summary>
+    /// <param name="entity">更新事件的实体</param>
+    /// <param name="newTitle">标题的新值</param>
+    public OrderUpdatedTestEvent(OrderTestEntity entity, string newTitle)
+    {
+        Entity = entity;
+        NewTitle = newTitle;
+    }
+
+    /// <summary>
+    /// 更新事件的实体
+    /// </summary>
+    public OrderTestEntity Entity { get; init; }
+
+    /// <summary>
+    /// 标题的新值
+    /// </summary>
+    public string NewTitle { get; init; }
+}
 
 /// <summary>
 /// 顺序测试用 DbContext：按 DomainEvent → Audit → ConcurrencyStamp 注册
