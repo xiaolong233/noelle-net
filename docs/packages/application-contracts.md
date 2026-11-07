@@ -141,21 +141,6 @@ return new PagedResultDto<TodoItemDto>(totalCount, items);
 
 ---
 
-## 已过时的类型
-
-早期命名以 `Pagination` 开头，现已统一为 `Paging`。以下类型标记 `[Obsolete]`，仅用于兼容，新代码不要使用：
-
-| 已过时 | 替换为 |
-|--------|--------|
-| `IPagination` | `IPaging` |
-| `IPaginationAndSort` | `IPaging`（已并入） |
-| `PaginationDto` | `PagingDto` |
-| `PaginationAndSortDto` | `PagingDto`（已并入） |
-| `IPaginationResult<T>` | `IPagedResult<T>` |
-| `PaginationResultDto<T>` | `PagedResultDto<T>` |
-
----
-
 ## 相关包
 
 - [NoelleNet.Auditing](auditing.md) — DTO 基类实现的审计接口

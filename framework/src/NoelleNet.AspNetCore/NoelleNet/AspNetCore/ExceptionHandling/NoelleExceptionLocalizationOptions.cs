@@ -1,4 +1,4 @@
-﻿using Microsoft.Extensions.Localization;
+using Microsoft.Extensions.Localization;
 
 namespace NoelleNet.AspNetCore.ExceptionHandling;
 
@@ -7,12 +7,6 @@ namespace NoelleNet.AspNetCore.ExceptionHandling;
 /// </summary>
 public class NoelleExceptionLocalizationOptions
 {
-    /// <summary>
-    /// 本地化资源来源
-    /// </summary>
-    [Obsolete("请使用LocalizerProvider")]
-    public Dictionary<string, Type> ResourceSources { get; } = [];
-
     /// <summary>
     /// 创建 <see cref="IStringLocalizer"/> 的委托
     /// </summary>

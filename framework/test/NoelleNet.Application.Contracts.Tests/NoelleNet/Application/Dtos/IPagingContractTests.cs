@@ -1,5 +1,3 @@
-#pragma warning disable CS0618 // 本测试有意引用 [Obsolete] 的旧接口以锁定兼容契约
-
 namespace NoelleNet.Application.Dtos;
 
 /// <summary>
@@ -26,20 +24,5 @@ public class IPagingContractTests
     {
         Assert.True(typeof(IListResult<object>).IsAssignableFrom(typeof(IPagedResult<object>)));
         Assert.True(typeof(IHasTotalCount).IsAssignableFrom(typeof(IPagedResult<object>)));
-    }
-
-    /// <summary>
-    /// 旧类型 IPagination 系列应保持可用（冻结兼容），且与 IPaging 无继承耦合
-    /// </summary>
-    [Fact]
-    public void LegacyInterfaces_ShouldRemainIndependentOfNewOnes()
-    {
-        // 旧接口保持原形状：IPagination 只含 IHasLimit，不包含 Sort
-        Assert.True(typeof(IHasLimit).IsAssignableFrom(typeof(IPagination)));
-        Assert.False(typeof(IHasSort).IsAssignableFrom(typeof(IPagination)));
-
-        // 新接口与旧接口彼此独立（旧类型冻结，不做继承 shim）
-        Assert.False(typeof(IPaging).IsAssignableFrom(typeof(IPagination)));
-        Assert.False(typeof(IPagination).IsAssignableFrom(typeof(IPaging)));
     }
 }

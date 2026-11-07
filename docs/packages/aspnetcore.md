@@ -121,7 +121,7 @@ throw new BusinessException("A01124").WithData(nameof(parentId), parentId);
 
 `WithData` 来自 [NoelleNet.Core](core.md)。
 
-⚠️ `NoelleExceptionLocalizationOptions.ResourceSources` 属性**已标记 `[Obsolete]` 且写入器从不读取它**——只有 `LocalizerProvider` 生效。内置资源（`NoelleExceptionHandlingResource`）只有 `en` 与 `zh-CN`，没有中性资源。
+内置资源（`NoelleExceptionHandlingResource`）只有 `en` 与 `zh-CN`，没有中性资源。
 
 ---
 
