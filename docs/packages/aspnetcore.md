@@ -71,13 +71,15 @@ app.UseMiddleware<NoelleExceptionHandlingMiddleware>();
 | 2 | `IBusinessException` | 400 |
 | 3 | `ValidationException`（DataAnnotations）或 `IHasValidationResults` | 400 |
 | 4 | `EntityNotFoundException` | 404 |
-| 5 | `DBConcurrencyException` | 409 |
+| 5 | `DBConcurrencyException` / `IConcurrencyException` | 409 |
 | 6 | `NotImplementedException` | 501 |
 | 7 | 其它 | 500 |
 
 ⚠️ **没有配置开关**能改这套映射。要定制只有三条路：让异常自己实现 `IHasHttpStatusCode`；继承 `ProblemDetailsErrorResponseWriter` 重写它的 `protected virtual` 方法（`GetStatusCode`、`CreateProblemDetails`、`GetDefaultErrorMessage`、`GetProblemDetailsType` 等）；或整个替换 `IErrorResponseWriter`。
 
 `BusinessException` **不实现** `IHasHttpStatusCode`，所以固定走 400。
+
+EF Core 的并发冲突由 [NoelleNet.EntityFrameworkCore](entity-framework-core.md) 在 `IUnitOfWork.SaveChangesAsync` 中包装为 `NoelleConcurrencyException`（实现 `IConcurrencyException`），因此命中第 5 条 → 409；直接调用 `DbContext.SaveChanges` 的路径仍是 EF 原始异常。
 
 ### 响应体
 

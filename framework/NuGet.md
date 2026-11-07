@@ -39,11 +39,11 @@ dotnet add package NoelleNet.Extensions.MediatR
 | **NoelleNet.Core** | 基础库：异常、安全、序列化、缓存、工具类 |
 | **NoelleNet.Auditing** | 审计接口：`ICreationAudited`、`IModificationAudited`、`IAudited` |
 | **NoelleNet.Uow** | 工作单元与事务管理器接口：`IUnitOfWork`、`ITransactionManager` |
-| **NoelleNet.Ddd.Domain** | DDD 领域模型：`Entity`、`AggregateRoot`、`ValueObject`、领域事件、审计实体基类、`IRepository` |
+| **NoelleNet.Ddd.Domain** | DDD 领域模型：`Entity`、`AggregateRoot`、`ValueObject`、领域事件、审计实体基类、并发标记契约、`IRepository` |
 | **NoelleNet.EventBus** | 事件总线抽象：`ILocalEventBus`、`IDistributedEventBus`、`EventNameAttribute` |
 | **NoelleNet.EventBus.Local.MediatR** | 基于 [MediatR](https://github.com/jbogard/MediatR) 的本地事件总线 |
 | **NoelleNet.EventBus.Distributed.CAP** | 基于 [DotNetCore.CAP](https://cap.dotnetcore.xyz/) 的分布式事件总线 |
-| **NoelleNet.EntityFrameworkCore** | EF Core 集成：`EfCoreRepository`、`UnitOfWork`、审计 / 领域事件 / 自动 GUID 键拦截器 |
+| **NoelleNet.EntityFrameworkCore** | EF Core 集成：`EfCoreRepository`、`UnitOfWork`、审计 / 领域事件 / 自动 GUID 键 / 并发标记拦截器、并发冲突 409 |
 | **NoelleNet.AspNetCore** | 全局异常处理（ProblemDetails）、模型验证（DataAnnotations + FluentValidation）、路由 kebab-case |
 | **NoelleNet.Application.Contracts** | 应用层 DTO：分页 / 排序 / 列表结果、审计 DTO 基类 |
 | **NoelleNet.Extensions.MediatR** | MediatR 管道行为：日志记录、事务自动管理 |
@@ -106,12 +106,14 @@ services.AddDbContext<DbContext, AppDbContext>((sp, options) =>
     options.UseSqlServer(connectionString);
     options.AddInterceptors(
         sp.GetRequiredService<NoelleAutoSetGuidKeyInterceptor>(),
+        sp.GetRequiredService<NoelleDomainEventInterceptor>(),
         sp.GetRequiredService<NoelleAuditInterceptor>(),
-        sp.GetRequiredService<NoelleDomainEventInterceptor>());
+        sp.GetRequiredService<NoelleConcurrencyStampInterceptor>());
 });
 services.AddScoped<NoelleAutoSetGuidKeyInterceptor>();
-services.AddScoped<NoelleAuditInterceptor>();
 services.AddScoped<NoelleDomainEventInterceptor>();
+services.AddScoped<NoelleAuditInterceptor>();
+services.AddScoped<NoelleConcurrencyStampInterceptor>();
 
 // 工作单元与事件总线
 services.AddScoped<IUnitOfWork, UnitOfWork>();

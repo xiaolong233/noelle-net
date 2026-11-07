@@ -26,7 +26,8 @@
 |------|------|--------|
 | DDD 领域模型 | `Entity` / `AggregateRoot` / `ValueObject` 基类、领域事件 | `NoelleNet.Ddd.Domain` |
 | 审计追踪 | 创建时间/创建人/修改时间/修改人自动填充 | `NoelleNet.Auditing` + `NoelleNet.EntityFrameworkCore` |
-| EF Core 仓储 | `EfCoreRepository<T>` 薄封装，内置审计/领域事件/GUID 拦截器 | `NoelleNet.EntityFrameworkCore` |
+| EF Core 仓储 | `EfCoreRepository<T>` 薄封装，内置审计/领域事件/GUID/并发标记拦截器 | `NoelleNet.EntityFrameworkCore` |
+| 乐观锁 | 并发标记自动刷新，冲突经 `IUnitOfWork` 转成 409 | `NoelleNet.Ddd.Domain` + `NoelleNet.EntityFrameworkCore` |
 | 工作单元与事务 | `IUnitOfWork` / `ITransactionManager`，支持 CAP 事务发件箱 | `NoelleNet.Uow` + `NoelleNet.Extensions.CAP.*` |
 | 事件总线 | 本地（MediatR）+ 分布式（CAP），统一抽象、按接口自动发现处理器 | `NoelleNet.EventBus.*` |
 | 全局异常处理 | 异常自动转为 RFC 9457 ProblemDetails，支持错误码本地化 | `NoelleNet.AspNetCore` |
@@ -80,13 +81,13 @@ builder.Services.AddLocalEventBus(cfg => cfg.UseMediatR(x => x.RegisterServicesF
 builder.Services.AddDbContext<DbContext, AppDbContext>((sp, options) => options.UseNpgsql(connectionString));
 ```
 
-各模块的注册骨架（异常处理、验证过滤器、三个拦截器、事件总线）与用法细节见 [docs/packages/](docs/packages/)，按包装订成 14 篇。
+各模块的注册骨架（异常处理、验证过滤器、四个拦截器、事件总线）与用法细节见 [docs/packages/](docs/packages/)，按包装订成 14 篇。
 
 ---
 
 ## 几点补充
 
-- **异常**：`BusinessException` → 400，`EntityNotFoundException` → 404，`DBConcurrencyException` → 409，其余未处理异常 → 500；
+- **异常**：`BusinessException` → 400，`EntityNotFoundException` → 404，`DBConcurrencyException` / `IConcurrencyException`（EF 并发冲突经 `UnitOfWork` 包装）→ 409，其余未处理异常 → 500；
 - **验证**：`NoelleModelValidationFilter`（DataAnnotations）与 `NoelleFluentValidationFilter`（FluentValidation）二选一，两者都记得设 `SuppressModelStateInvalidFilter = true`；
 - **领域事件**：在 `SaveChanges` 提交前派发，处理器在事务内执行，别在处理器里再调一次 `SaveChanges`；短信、HTTP 这类外部副作用请走分布式事件；
 - **事务**：配上 `NoelleTransactionBehavior` 后，命令处理器不用自己调 `SaveChanges`；需要消息与数据原子提交时，把 `ITransactionManager` 换成 `NoelleCapTransactionManager`。

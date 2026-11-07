@@ -32,6 +32,9 @@ internal static class ExceptionLogLevelCases
     /// <summary>数据库并发冲突：内置类型表映射为 Warning</summary>
     public const string DbConcurrency = "db-concurrency";
 
+    /// <summary>并发冲突：由 IConcurrencyException 标记映射为 Warning</summary>
+    public const string Concurrency = "concurrency";
+
     /// <summary>依赖调用超时：内层 TimeoutException 使其区别于普通取消，映射为 Warning</summary>
     public const string Timeout = "timeout";
 
@@ -52,6 +55,7 @@ internal static class ExceptionLogLevelCases
         { ValidationResultsOnly, LogLevel.Information },
         { BusinessMarkerOnly, LogLevel.Information },
         { DbConcurrency, LogLevel.Warning },
+        { Concurrency, LogLevel.Warning },
         { Timeout, LogLevel.Warning },
         { Canceled, LogLevel.Debug },
         { Unknown, LogLevel.Error }
@@ -71,6 +75,7 @@ internal static class ExceptionLogLevelCases
         ValidationResultsOnly => new ValidationResultsOnlyException(),
         BusinessMarkerOnly => new BusinessMarkerOnlyException(),
         DbConcurrency => new DBConcurrencyException(),
+        Concurrency => new ConcurrencyMarkerOnlyException(),
         Timeout => new TaskCanceledException("timeout", new TimeoutException()),
         Canceled => new OperationCanceledException(),
         Unknown => new InvalidOperationException("boom"),
@@ -89,6 +94,13 @@ internal static class ExceptionLogLevelCases
     /// 仅实现 IBusinessException、未实现 IHasLogLevel 的异常
     /// </summary>
     private sealed class BusinessMarkerOnlyException : Exception, IBusinessException
+    {
+    }
+
+    /// <summary>
+    /// 仅实现 IConcurrencyException、未实现 IHasLogLevel 的异常
+    /// </summary>
+    private sealed class ConcurrencyMarkerOnlyException : Exception, IConcurrencyException
     {
     }
 }

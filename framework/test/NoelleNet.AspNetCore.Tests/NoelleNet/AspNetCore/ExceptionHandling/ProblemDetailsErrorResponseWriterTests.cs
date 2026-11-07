@@ -171,6 +171,19 @@ public class ProblemDetailsErrorResponseWriterTests
     }
 
     [Fact]
+    public async Task TryWriteAsync_ConcurrencyException_ShouldWrite409()
+    {
+        var writer = CreateWriter();
+
+        await writer.TryWriteAsync(CreateHttpContext(), new ConcurrencyMarkerOnlyException());
+
+        Assert.NotNull(_capturedContext);
+        Assert.Equal(StatusCodes.Status409Conflict, _capturedContext!.ProblemDetails.Status);
+        Assert.Equal(NoelleProblemDetailsTypes.Conflict, _capturedContext.ProblemDetails.Type);
+        Assert.Equal("DBConcurrencyErrorMessage", _capturedContext.ProblemDetails.Title);
+    }
+
+    [Fact]
     public async Task TryWriteAsync_NotImplementedException_ShouldWrite501()
     {
         var writer = CreateWriter();
@@ -327,6 +340,10 @@ public class ProblemDetailsErrorResponseWriterTests
     private sealed class CustomStatusCodeException : Exception, IHasHttpStatusCode
     {
         public int StatusCode => 418;
+    }
+
+    private sealed class ConcurrencyMarkerOnlyException : Exception, IConcurrencyException
+    {
     }
 
     private sealed class TestEntity

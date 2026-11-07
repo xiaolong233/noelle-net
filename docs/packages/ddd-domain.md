@@ -1,6 +1,6 @@
 # NoelleNet.Ddd.Domain
 
-DDD 领域模型：实体、聚合根、值对象、领域事件、审计实体基类、仓储标记接口。**纯模型层，不含任何持久化实现** ✧
+DDD 领域模型：实体、聚合根、值对象、领域事件、审计实体基类、并发标记契约、仓储标记接口。**纯模型层，不含任何持久化实现** ✧
 
 ```bash
 dotnet add package NoelleNet.Ddd.Domain
@@ -155,7 +155,8 @@ public class TodoItemCompletedHandler : IDomainEventHandler<EntityUpdatedEvent<T
 1. ✅ 处理器可以增删改实体，改动随本次保存一起提交；
 2. ❌ 处理器内禁止再调 `SaveChanges`（嵌套保存会重复提交、状态不一致）；
 3. 📤 短信、HTTP 调用等外部副作用请通过 `IDistributedEventBus` 发布集成事件；
-4. 🚀 推荐用异步 `SaveChangesAsync`（同步路径会阻塞等待）。
+4. 🚀 推荐用异步 `SaveChangesAsync`（同步路径会阻塞等待）；
+5. ⚠️ 处理器看到的是**审计前、并发标记刷新前**的实体；不要把 `CreatedAt` / `LastModifiedAt` / `ConcurrencyStamp` 放进集成事件，这些值在事件派发时还没算出来。
 
 ---
 
@@ -200,6 +201,37 @@ public class TodoItem : AuditedAggregateRoot<Guid>   // 等价于「聚合根 + 
 
 ---
 
+## 并发标记契约
+
+`IConcurrencyStamped` 只声明标记，刷新由 EF 集成包在 `SaveChanges` 时完成：
+
+```csharp
+public interface IConcurrencyStamped
+{
+    Guid ConcurrencyStamp { get; }
+}
+```
+
+```csharp
+public class TodoItem : AuditedAggregateRoot<Guid>, IConcurrencyStamped
+{
+    public Guid ConcurrencyStamp { get; private set; }   // 不要写成 { get; }
+}
+```
+
+实体侧还需要把属性配置为 EF Core 的并发令牌（否则只写值、不产生冲突检测）：
+
+```csharp
+modelBuilder.Entity<TodoItem>().Property(x => x.ConcurrencyStamp).IsConcurrencyToken();
+```
+
+- 标记由 `NoelleConcurrencyStampInterceptor`（[NoelleNet.EntityFrameworkCore](entity-framework-core.md)）在 `SaveChanges` 时刷新，值固定为随机 `Guid`；
+- **子实体（独立表 / owned）变更不会自动刷新根标记**：在根的领域方法里给 `ConcurrencyStamp` 赋新值，或在仓储里 `context.Entry(root).Property(x => x.ConcurrencyStamp).IsModified = true;`；
+- 客户端回传标记时，服务端重新加载实体后要把客户端值写进 `OriginalValue`，否则 `WHERE` 用的是刚查出来的最新值；
+- 冲突经 `IUnitOfWork.SaveChangesAsync` 保存时包装为 `NoelleConcurrencyException`，[NoelleNet.AspNetCore](aspnetcore.md) 映射为 409。
+
+---
+
 ## 仓储
 
 ```csharp
@@ -224,5 +256,5 @@ public interface ITodoItemRepository : IRepository<TodoItem>
 ## 相关包
 
 - [NoelleNet.Auditing](auditing.md) — 审计接口
-- [NoelleNet.EntityFrameworkCore](entity-framework-core.md) — 仓储实现、审计与领域事件拦截器
+- [NoelleNet.EntityFrameworkCore](entity-framework-core.md) — 仓储实现、审计 / 领域事件 / 并发标记拦截器
 - [NoelleNet.EventBus](event-bus.md) — 领域事件最终经由本地事件总线派发

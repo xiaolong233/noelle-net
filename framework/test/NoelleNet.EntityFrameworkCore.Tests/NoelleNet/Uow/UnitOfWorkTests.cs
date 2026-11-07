@@ -1,5 +1,8 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Update;
 using Moq;
+using NoelleNet.EntityFrameworkCore;
+using NoelleNet.ExceptionHandling;
 
 namespace NoelleNet.Uow;
 
@@ -49,5 +52,25 @@ public class UnitOfWorkTests
             .ThrowsAsync(new DbUpdateException("Test error"));
 
         await Assert.ThrowsAsync<DbUpdateException>(() => new UnitOfWork(dbContextMock.Object).SaveChangesAsync());
+    }
+
+    /// <summary>
+    /// 并发冲突应包装为 NoelleConcurrencyException，且保留原始异常与条目
+    /// </summary>
+    [Fact]
+    public async Task SaveChangesAsync_WhenConcurrencyConflict_ShouldThrowNoelleConcurrencyException()
+    {
+        var inner = new DbUpdateConcurrencyException("conflict", Array.Empty<IUpdateEntry>());
+        var dbContextMock = new Mock<DbContext>();
+        dbContextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(inner);
+
+        var ex = await Assert.ThrowsAsync<NoelleConcurrencyException>(() => new UnitOfWork(dbContextMock.Object).SaveChangesAsync());
+
+        Assert.IsAssignableFrom<IConcurrencyException>(ex);
+        Assert.IsAssignableFrom<DbUpdateConcurrencyException>(ex);
+        Assert.False(ex is IHasHttpStatusCode);
+        Assert.Same(inner, ex.InnerException);
+        Assert.Empty(ex.Entries);
     }
 }

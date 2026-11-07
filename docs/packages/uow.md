@@ -26,7 +26,7 @@ public interface IUnitOfWork
 }
 ```
 
-只做一件事：把当前 `DbContext` 的变更落库。默认实现 `UnitOfWork` 是**纯透传** `_dbContext.SaveChangesAsync(...)`——不开事务、不派发领域事件、不做任何加工，领域事件由 EF Core 拦截器负责。
+只做一件事：把当前 `DbContext` 的变更落库。默认实现 `UnitOfWork` 除了把 `DbUpdateConcurrencyException` 包装成 `NoelleConcurrencyException`（用于 409 映射）外，基本是纯透传 `_dbContext.SaveChangesAsync(...)`——不开事务、不派发领域事件，领域事件由 EF Core 拦截器负责。
 
 ---
 

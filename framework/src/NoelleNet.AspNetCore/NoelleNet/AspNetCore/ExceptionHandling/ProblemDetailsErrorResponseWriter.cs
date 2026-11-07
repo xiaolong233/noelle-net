@@ -89,7 +89,7 @@ public class ProblemDetailsErrorResponseWriter : IErrorResponseWriter
         {
             details = CreateEntityNotFoundProblemDetails(httpContext, entityNotFoundException);
         }
-        else if (exception is DBConcurrencyException)
+        else if (exception is DBConcurrencyException or IConcurrencyException)
         {
             details = CreateDBConcurrencyProblemDetails(httpContext, exception);
         }
@@ -128,7 +128,7 @@ public class ProblemDetailsErrorResponseWriter : IErrorResponseWriter
             return HttpStatusCode.BadRequest;
         if (exception is EntityNotFoundException)
             return HttpStatusCode.NotFound;
-        if (exception is DBConcurrencyException)
+        if (exception is DBConcurrencyException or IConcurrencyException)
             return HttpStatusCode.Conflict;
         if (exception is NotImplementedException)
             return HttpStatusCode.NotImplemented;

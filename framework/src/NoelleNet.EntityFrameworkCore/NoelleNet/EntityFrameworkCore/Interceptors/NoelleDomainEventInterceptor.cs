@@ -6,7 +6,7 @@ using NoelleNet.EventBus.Abstractions.Local;
 namespace NoelleNet.EntityFrameworkCore.Interceptors;
 
 /// <summary>
-/// 在保存所有更改前，调度所有领域事件。在注册拦截器时，该拦截器需要放在其他 <see cref="SaveChangesInterceptor"/> 之后，确保是最后一个被调用
+/// 在保存所有更改前，调度所有领域事件。在注册拦截器时，该拦截器需要排在主键生成之后、审计与并发标记刷新之前
 /// </summary>
 /// <remarks>
 /// 领域事件在 <c>SaveChanges</c> 提交前派发，处理器在数据库事务内执行，约束见 <see cref="IDomainEventHandler{TEvent}"/>：

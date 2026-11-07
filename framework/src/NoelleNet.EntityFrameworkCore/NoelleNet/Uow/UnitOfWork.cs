@@ -1,4 +1,5 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
+using NoelleNet.EntityFrameworkCore;
 
 namespace NoelleNet.Uow;
 
@@ -20,8 +21,15 @@ public class UnitOfWork : IUnitOfWork
     }
 
     /// <inheritdoc/>
-    public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+    public async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
-        return _dbContext.SaveChangesAsync(cancellationToken);
+        try
+        {
+            return await _dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException ex)
+        {
+            throw new NoelleConcurrencyException(ex);
+        }
     }
 }

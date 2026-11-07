@@ -41,6 +41,8 @@ IAudited
 
 接口本身什么都不做。注册 `NoelleAuditInterceptor`（[NoelleNet.EntityFrameworkCore](entity-framework-core.md)）后，`SaveChanges` 时自动写入：
 
+⚠️ 该拦截器需要排在 `NoelleDomainEventInterceptor` 之后：审计枚举 `ChangeTracker.Entries()` 时会自动触发 `DetectChanges`，这样领域事件处理器新增/修改的实体也能被审计。
+
 | 时机 | 填充字段 | 取值来源 |
 |------|----------|----------|
 | 新增 | `CreatedAt`、`CreatedBy` | `ICurrentUser.UserId`（[NoelleNet.Core](core.md)） |

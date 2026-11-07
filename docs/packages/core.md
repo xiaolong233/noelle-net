@@ -52,6 +52,7 @@ throw new EntityNotFoundException<TodoItem>(itemId);
 | 类型 | 说明 |
 |------|------|
 | `IBusinessException` | 空标记接口 |
+| `IConcurrencyException` | 空标记接口，表示并发冲突；由 EF 集成包的 `NoelleConcurrencyException` 实现，AspNetCore 映射为 409 |
 | `NoelleValidationException` | 模型验证失败异常，构造需传 `IEnumerable<ValidationResult>`，属性 `ValidationResults`、`LogLevel`（默认 `Information`）。由 [NoelleNet.AspNetCore](aspnetcore.md) 的验证过滤器抛出 |
 | `IHasErrorCode` | `string? ErrorCode { get; }` |
 | `IHasErrorDetails` | `string? Details { get; set; }` |
@@ -60,6 +61,8 @@ throw new EntityNotFoundException<TodoItem>(itemId);
 | `IHasValidationResults` | `IEnumerable<ValidationResult> ValidationResults { get; }` |
 
 接口的 getter 都是只读的，包内实现类额外加了 setter（接口实现允许加宽）。
+
+框架自带异常都不实现 `IHasHttpStatusCode`，HTTP 状态码统一由 [NoelleNet.AspNetCore](aspnetcore.md) 按异常类型映射；该接口只留给业务方自定义异常自行声明状态码。
 
 ### WithData
 

@@ -90,6 +90,7 @@ public class NoelleExceptionHandlingMiddleware
         IHasValidationResults => LogLevel.Information,
         System.ComponentModel.DataAnnotations.ValidationException => LogLevel.Information,
         IBusinessException => LogLevel.Information,
+        IConcurrencyException => LogLevel.Warning,
         DBConcurrencyException => LogLevel.Warning,
         OperationCanceledException { InnerException: TimeoutException } => LogLevel.Warning,
         OperationCanceledException => LogLevel.Debug,
