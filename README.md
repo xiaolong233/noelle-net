@@ -81,7 +81,7 @@ builder.Services.AddLocalEventBus(cfg => cfg.UseMediatR(x => x.RegisterServicesF
 builder.Services.AddDbContext<DbContext, AppDbContext>((sp, options) => options.UseNpgsql(connectionString));
 ```
 
-各模块的注册骨架（异常处理、验证过滤器、四个拦截器、事件总线）与用法细节见 [docs/packages/](docs/packages/)，按包装订成 14 篇。
+各模块的注册骨架（异常处理、验证过滤器、四个拦截器、事件总线）与用法细节见 [framework/NuGet.md](framework/NuGet.md)，它同时作为各 NuGet 包随附的说明页。
 
 ---
 

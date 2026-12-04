@@ -158,6 +158,6 @@ public class TodoAppService(ITodoItemRepository repository, IUnitOfWork unitOfWo
 
 ## 文档与支持
 
-- 注册骨架与快速入门见上文；更细的用法说明收录在仓库的 docs 目录中；
+- 注册骨架与快速入门见上文；完整示例与开发说明见仓库 [README](https://github.com/xiaolong233/noelle-net)；
 - 项目主页：[github.com/xiaolong233/noelle-net](https://github.com/xiaolong233/noelle-net)
 - 目标框架 .NET 10 ｜ 许可证 MIT
