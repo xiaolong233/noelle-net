@@ -9,7 +9,7 @@ using System.Data;
 namespace NoelleNet.Extensions.MediatR;
 
 /// <summary>
-/// 事务处理管道
+/// 事务控制管道
 /// </summary>
 /// <typeparam name="TRequest">请求类型</typeparam>
 /// <typeparam name="TResponse">响应类型</typeparam>
@@ -17,27 +17,16 @@ public class NoelleTransactionBehavior<TRequest, TResponse> : IPipelineBehavior<
 {
     private readonly ILogger<NoelleTransactionBehavior<TRequest, TResponse>> _logger;
     private readonly DbContext _dbContext;
-    private readonly IUnitOfWork _unitOfWork;
-    private readonly ITransactionManager _transactionManager;
+    private readonly IUnitOfWork _uow;
 
-    /// <summary>
-    /// 创建一个新的 <see cref="NoelleTransactionBehavior{TRequest, TResponse}"/> 实例
-    /// </summary>
-    /// <param name="logger">日志记录器</param>
-    /// <param name="dbContext">数据库上下文</param>
-    /// <param name="unitOfWork">工作单元</param>
-    /// <param name="transactionManager">事务管理器</param>
-    /// <exception cref="ArgumentNullException"></exception>
     public NoelleTransactionBehavior(
         ILogger<NoelleTransactionBehavior<TRequest, TResponse>> logger,
         DbContext dbContext,
-        IUnitOfWork unitOfWork,
-        ITransactionManager transactionManager)
+        IUnitOfWork uow)
     {
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _dbContext = dbContext ?? throw new ArgumentNullException(nameof(dbContext));
-        _unitOfWork = unitOfWork ?? throw new ArgumentNullException(nameof(unitOfWork));
-        _transactionManager = transactionManager ?? throw new ArgumentNullException(nameof(transactionManager));
+        _uow = uow ?? throw new ArgumentNullException(nameof(uow));
     }
 
     /// <inheritdoc />
@@ -45,60 +34,52 @@ public class NoelleTransactionBehavior<TRequest, TResponse> : IPipelineBehavior<
     {
         string cmdName = request.GetGenericTypeName();
 
-        if (_transactionManager.HasActiveTransaction)
+        if (_uow.TransactionManager.CurrentTransaction is not null)
         {
-            _logger.LogInformation("命令 {CommandName} 复用外层事务 {TransactionId}", cmdName, _transactionManager.TransactionId);
+            _logger.LogInformation("命令 {CommandName} 复用外层事务 {TransactionId}", cmdName, _uow.TransactionManager.CurrentTransaction.TransactionId);
 
-            return await next(cancellationToken);
+            return await next(cancellationToken).ConfigureAwait(false);
         }
 
         TResponse response = default!;
         var strategy = _dbContext.Database.CreateExecutionStrategy();
         await strategy.ExecuteAsync(async () =>
         {
-            Guid? transactionId = null;
-
+            using var transaction = await _uow.TransactionManager.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+            _logger.LogInformation("开启事务 {TransactionId} 命令 {CommandName}", transaction.TransactionId, cmdName);
             try
             {
-                await _transactionManager.BeginAsync(cancellationToken);
-                transactionId = _transactionManager.TransactionId;
-                _logger.LogInformation("事务已开始 {TransactionId} 命令 {CommandName}", transactionId, cmdName);
+                response = await next(cancellationToken).ConfigureAwait(false);
 
-                response = await next(cancellationToken);
+                await _uow.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+                await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
 
-                await _unitOfWork.SaveChangesAsync(cancellationToken);
-                await _transactionManager.CommitAsync(cancellationToken);
-
-                _logger.LogInformation("事务已提交 {TransactionId} 命令 {CommandName}", transactionId, cmdName);
+                _logger.LogInformation("提交事务 {TransactionId} 命令 {CommandName}", transaction.TransactionId, cmdName);
             }
             catch (Exception e)
             {
-                _logger.Log(GetLogLevel(e), e, "事务失败 {TransactionId} 命令 {CommandName}", transactionId, cmdName);
+                _logger.Log(GetLogLevel(e), e, "事务异常 {TransactionId} 命令 {CommandName}", transaction.TransactionId, cmdName);
 
-                await TryRollbackAsync(cmdName);
+                await SafeRollbackAsync(transaction, cmdName).ConfigureAwait(false);
 
                 throw;
             }
-        });
+        }).ConfigureAwait(false);
 
         return response;
     }
 
-    private async Task TryRollbackAsync(string cmdName)
+    private async Task SafeRollbackAsync(IUnitOfWorkTransaction transaction, string cmdName)
     {
-        if (!_transactionManager.HasActiveTransaction)
-            return;
-
-        var transactionId = _transactionManager.TransactionId;
         try
         {
-            await _transactionManager.RollbackAsync(CancellationToken.None);
+            await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
 
-            _logger.LogInformation("事务已回滚 {TransactionId} 命令 {CommandName}", transactionId, cmdName);
+            _logger.LogInformation("回滚事务 {TransactionId} 命令 {CommandName}", transaction.TransactionId, cmdName);
         }
         catch (Exception e)
         {
-            _logger.LogError(e, "事务回滚失败 {TransactionId} 命令 {CommandName}", transactionId, cmdName);
+            _logger.LogError(e, "事务回滚失败 {TransactionId} 命令 {CommandName}", transaction.TransactionId, cmdName);
         }
     }
 

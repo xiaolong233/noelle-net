@@ -28,7 +28,7 @@
 | 审计追踪 | 创建时间/创建人/修改时间/修改人自动填充 | `NoelleNet.Auditing` + `NoelleNet.EntityFrameworkCore` |
 | EF Core 仓储 | `EfCoreRepository<T>` 薄封装，内置审计/领域事件/GUID/并发标记拦截器 | `NoelleNet.EntityFrameworkCore` |
 | 乐观锁 | 并发标记自动刷新，冲突经 `IUnitOfWork` 转成 409 | `NoelleNet.Ddd.Domain` + `NoelleNet.EntityFrameworkCore` |
-| 工作单元与事务 | `IUnitOfWork` / `ITransactionManager`，支持 CAP 事务发件箱 | `NoelleNet.Uow` + `NoelleNet.Extensions.CAP.*` |
+| 工作单元与事务 | `IUnitOfWork` / `IUnitOfWorkTransactionManager` / `IUnitOfWorkTransaction`，支持 CAP 事务发件箱 | `NoelleNet.Uow` + `NoelleNet.Extensions.CAP.*` |
 | 事件总线 | 本地（MediatR）+ 分布式（CAP），统一抽象、按接口自动发现处理器 | `NoelleNet.EventBus.*` |
 | 全局异常处理 | 异常自动转为 RFC 9457 ProblemDetails，支持错误码本地化 | `NoelleNet.AspNetCore` |
 | 模型验证 | DataAnnotations 绑定验证 + FluentValidation 业务验证，统一错误格式 | `NoelleNet.AspNetCore` |
@@ -75,8 +75,8 @@ public class TodoItem : AuditedAggregateRoot<Guid>
 服务注册没有自动装配，一行行写清楚就好：
 
 ```csharp
+builder.Services.AddScoped<IUnitOfWorkTransactionManager, UnitOfWorkTransactionManager>();
 builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
-builder.Services.AddScoped<ITransactionManager, NoelleTransactionManager>();
 builder.Services.AddLocalEventBus(cfg => cfg.UseMediatR(x => x.RegisterServicesFromAssemblies(assembly)));
 builder.Services.AddDbContext<DbContext, AppDbContext>((sp, options) => options.UseNpgsql(connectionString));
 ```
@@ -90,7 +90,7 @@ builder.Services.AddDbContext<DbContext, AppDbContext>((sp, options) => options.
 - **异常**：`BusinessException` → 400，`EntityNotFoundException` → 404，`DBConcurrencyException` / `IConcurrencyException`（EF 并发冲突经 `UnitOfWork` 包装）→ 409，其余未处理异常 → 500；
 - **验证**：`NoelleModelValidationFilter`（DataAnnotations）与 `NoelleFluentValidationFilter`（FluentValidation）二选一，两者都记得设 `SuppressModelStateInvalidFilter = true`；
 - **领域事件**：在 `SaveChanges` 提交前派发，处理器在事务内执行，别在处理器里再调一次 `SaveChanges`；短信、HTTP 这类外部副作用请走分布式事件；
-- **事务**：配上 `NoelleTransactionBehavior` 后，命令处理器不用自己调 `SaveChanges`；需要消息与数据原子提交时，把 `ITransactionManager` 换成 `NoelleCapTransactionManager`。
+- **事务**：配上 `NoelleTransactionBehavior` 后，命令处理器不用自己调 `SaveChanges`；需要消息与数据原子提交时，把 `IUnitOfWorkTransactionManager` 换成 `NoelleCapTransactionManager`。管理器级的 `CommitTransactionAsync` / `RollbackTransactionAsync` 只提交或回滚、不释放事务对象，直接使用管理器 API 时请对 `BeginTransactionAsync` 的返回值使用 `using`（`NoelleTransactionBehavior` 已代为处理）。
 
 ---
 

@@ -141,10 +141,10 @@ public class NoelleConcurrencyStampInterceptorTests
         firstEntity.Name = "first";
         secondEntity.Name = "second";
 
-        await new UnitOfWork(first).SaveChangesAsync();
+        await new UnitOfWork(first, new UnitOfWorkTransactionManager(first)).SaveChangesAsync();
 
         var ex = await Assert.ThrowsAsync<NoelleConcurrencyException>(
-            () => new UnitOfWork(second).SaveChangesAsync());
+            () => new UnitOfWork(second, new UnitOfWorkTransactionManager(second)).SaveChangesAsync());
 
         Assert.True(ex is IConcurrencyException);
         Assert.False(ex is IHasHttpStatusCode);

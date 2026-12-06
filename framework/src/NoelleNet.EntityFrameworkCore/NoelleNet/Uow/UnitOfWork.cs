@@ -9,23 +9,23 @@ namespace NoelleNet.Uow;
 public class UnitOfWork : IUnitOfWork
 {
     private readonly DbContext _dbContext;
+    private readonly IUnitOfWorkTransactionManager _transactionManager;
 
-    /// <summary>
-    /// 创建一个新的 <see cref="UnitOfWork"/> 实例
-    /// </summary>
-    /// <param name="dbContext">数据库上下文</param>
-    /// <exception cref="ArgumentNullException"></exception>
-    public UnitOfWork(DbContext dbContext)
+    public UnitOfWork(DbContext dbContext, IUnitOfWorkTransactionManager transactionManager)
     {
         _dbContext = dbContext ?? throw new ArgumentNullException(nameof(dbContext));
+        _transactionManager = transactionManager ?? throw new ArgumentNullException(nameof(transactionManager));
     }
+
+    /// <inheritdoc/>
+    public IUnitOfWorkTransactionManager TransactionManager => _transactionManager;
 
     /// <inheritdoc/>
     public async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
         try
         {
-            return await _dbContext.SaveChangesAsync(cancellationToken);
+            return await _dbContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         }
         catch (DbUpdateConcurrencyException ex)
         {

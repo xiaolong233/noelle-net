@@ -38,7 +38,7 @@ dotnet add package NoelleNet.Extensions.MediatR
 |------|------|
 | **NoelleNet.Core** | 基础库：异常、安全、序列化、缓存、工具类 |
 | **NoelleNet.Auditing** | 审计接口：`ICreationAudited`、`IModificationAudited`、`IAudited` |
-| **NoelleNet.Uow** | 工作单元与事务管理器接口：`IUnitOfWork`、`ITransactionManager` |
+| **NoelleNet.Uow** | 工作单元与事务接口：`IUnitOfWork`、`IUnitOfWorkTransactionManager`、`IUnitOfWorkTransaction` |
 | **NoelleNet.Ddd.Domain** | DDD 领域模型：`Entity`、`AggregateRoot`、`ValueObject`、领域事件、审计实体基类、并发标记契约、`IRepository` |
 | **NoelleNet.EventBus** | 事件总线抽象：`ILocalEventBus`、`IDistributedEventBus`、`EventNameAttribute` |
 | **NoelleNet.EventBus.Local.MediatR** | 基于 [MediatR](https://github.com/jbogard/MediatR) 的本地事件总线 |
@@ -47,7 +47,7 @@ dotnet add package NoelleNet.Extensions.MediatR
 | **NoelleNet.AspNetCore** | 全局异常处理（ProblemDetails）、模型验证（DataAnnotations + FluentValidation）、路由 kebab-case |
 | **NoelleNet.Application.Contracts** | 应用层 DTO：分页 / 排序 / 列表结果、审计 DTO 基类 |
 | **NoelleNet.Extensions.MediatR** | MediatR 管道行为：日志记录、事务自动管理 |
-| **NoelleNet.Extensions.CAP.SqlServer** | CAP + SQL Server 事务管理器（另有 `.MySql` / `.PostgreSql`） |
+| **NoelleNet.Extensions.CAP.SqlServer** | CAP + SQL Server 的 `IUnitOfWorkTransactionManager` 实现（另有 `.MySql` / `.PostgreSql`） |
 
 ---
 
@@ -116,8 +116,8 @@ services.AddScoped<NoelleAuditInterceptor>();
 services.AddScoped<NoelleConcurrencyStampInterceptor>();
 
 // 工作单元与事件总线
+services.AddScoped<IUnitOfWorkTransactionManager, UnitOfWorkTransactionManager>();
 services.AddScoped<IUnitOfWork, UnitOfWork>();
-services.AddScoped<ITransactionManager, NoelleTransactionManager>();
 
 var assemblies = new[] { typeof(Program).Assembly };
 services.AddLocalEventBus(cfg =>
@@ -152,6 +152,7 @@ public class TodoAppService(ITodoItemRepository repository, IUnitOfWork unitOfWo
 - **异常处理**：`BusinessException` → 400，`EntityNotFoundException` → 404，自动转为 RFC 9457 ProblemDetails，支持错误码本地化；
 - **模型验证**：`NoelleModelValidationFilter`（DataAnnotations）与 `NoelleFluentValidationFilter`（FluentValidation）二选一，统一错误格式；
 - **领域事件**：由 `NoelleDomainEventInterceptor` 在 `SaveChanges` 提交前派发，处理器在事务内执行（禁止嵌套 `SaveChanges`，外部副作用请走分布式事件）；
+- **事务**：`NoelleTransactionBehavior` 会在命令处理前开启事务、结束后提交，处理器里不用自己调 `SaveChanges`。管理器级的 `CommitTransactionAsync` / `RollbackTransactionAsync` 只提交或回滚、不释放事务对象，直接使用管理器 API 时请对 `BeginTransactionAsync` 的返回值使用 `using`（管道行为已代为处理）；
 - **分布式事件**：`PublishDelayAsync` 的延迟发布依赖 CAP 的持久化存储与调度器，InMemory 存储下无法保证生效。
 
 ---

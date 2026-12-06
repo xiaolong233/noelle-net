@@ -1,7 +1,14 @@
-﻿[*.cs]
+[*.cs]
 
 # IDE0290: 使用主构造函数
 dotnet_diagnostic.IDE0290.severity = none
 
 # CS1591: 缺少对公共可见类型或成员的 XML 注释
 dotnet_diagnostic.CS1591.severity = none
+
+# CA2007: await 应调用 ConfigureAwait(false)
+# 约定：库代码（src）的 await 一律调用 ConfigureAwait(false)，避免续体捕获调用方的同步上下文；测试代码不受约束。
+# 存量代码随改动逐步补齐，因此先设为 suggestion，避免一次性产生大量构建告警。
+[src/**/*.cs]
+dotnet_diagnostic.CA2007.severity = suggestion
+
