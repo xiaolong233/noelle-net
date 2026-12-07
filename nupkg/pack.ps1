@@ -63,7 +63,7 @@ if (-not (Test-Path $srcPath)) {
 if (-not $SkipTests) {
     $slnx = Join-Path $rootPath 'framework\Noelle.Net.slnx'
     Write-Host 'Running tests...' -ForegroundColor Cyan
-    dotnet test $slnx --configuration $Configuration --nologo
+    dotnet test --solution $slnx --configuration $Configuration --nologo
     if ($LASTEXITCODE -ne 0) {
         throw "Tests failed (exit code $LASTEXITCODE). Fix them or bypass with -SkipTests."
     }

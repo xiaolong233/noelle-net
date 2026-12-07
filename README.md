@@ -97,8 +97,8 @@ builder.Services.AddDbContext<DbContext, AppDbContext>((sp, options) => options.
 ## 本地开发
 
 ```powershell
-dotnet build framework/Noelle.Net.slnx     # 构建
-dotnet test  framework/Noelle.Net.slnx     # 测试
+dotnet build framework/Noelle.Net.slnx                  # 构建
+dotnet test --solution framework/Noelle.Net.slnx        # 测试
 
 cd nupkg && ./pack.ps1                     # 打包（默认先跑测试，-SkipTests 跳过，-Push 推送）
 ```
